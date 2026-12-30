@@ -287,8 +287,10 @@ function renderProduct(p) {
   if (knownPrices.length) {
     actions.appendChild(el('div', {class:'price', text:'Vanaf ' + new Intl.NumberFormat('nl-NL', {style:'currency', currency:'EUR'}).format(Math.min(...knownPrices))}));
   }
-  const btn = el('button', {class:'btn btn-secondary', text:'Bekijk leveranciers'});
-  btn.addEventListener('click', () => showDetail(p));
+  const btn = el('a', {class:'btn btn-secondary', text:'Bekijk productinformatie'});
+  const model = p.model_number || p.manufacturer_part_number || p.name || '';
+  const brand = p.brand_name || (p.brands && p.brands.name) || '';
+  btn.href = 'product.html?model=' + encodeURIComponent(model) + '&brand=' + encodeURIComponent(brand);
   actions.appendChild(btn);
   row.appendChild(info);
   row.appendChild(actions);
