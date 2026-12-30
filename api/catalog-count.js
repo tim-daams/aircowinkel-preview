@@ -20,7 +20,7 @@ module.exports = async (_req, res) => {
     );
     if (!upstream.ok) throw new Error('Catalog count unavailable');
     const contentRange = upstream.headers.get('content-range') || '';
-    const match = contentRange.match(/\\/(\\d+)$/);
+    const match = contentRange.match(/\/(\d+)$/);
     if (!match) throw new Error('Catalog count missing from response');
     res.setHeader('Content-Type', 'application/json; charset=utf-8');
     res.setHeader('Cache-Control', 's-maxage=60, stale-while-revalidate=300');
