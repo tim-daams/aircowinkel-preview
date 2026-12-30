@@ -369,7 +369,7 @@ function renderSupplierSeriesNavigation(products) {
     if (!groups.has(series)) groups.set(series, []);
     groups.get(series).push(product);
   });
-  if (groups.size < 2) return;
+  if (groups.size < 1) return;
   const nav = el('div', {class:'supplier-series-nav'});
   nav.appendChild(el('strong', {text:'Productlijn:'}));
   const all = el('button', {type:'button', class:!activeSupplierSeries ? 'active' : '', text:'Alle series (' + products.length + ')'});
