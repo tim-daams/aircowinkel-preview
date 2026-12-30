@@ -76,6 +76,26 @@ footer { border-top: 1px solid var(--border); padding: 32px 0; color: var(--mute
   h1 { font-size: 2.2rem; }
   .hero { padding: 50px 0 40px; }
 }
+
+/* Functional comparison layer */
+.filters{display:flex;flex-wrap:wrap;gap:10px;margin:0 0 18px}
+.filters select,.filters button{background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:9px;padding:10px 12px;font:inherit;font-size:.88rem}
+.filters button{cursor:pointer;color:var(--accent)}
+.result-meta{color:var(--muted);font-size:.88rem;margin:0 0 14px}
+.product-card{display:flex;flex-direction:column;gap:8px}
+.product-card .meta-line{display:flex;flex-wrap:wrap;gap:7px}
+.pill{display:inline-flex;border:1px solid var(--border);border-radius:99px;padding:3px 8px;color:var(--muted);font-size:.72rem}
+.specs{display:flex;flex-wrap:wrap;gap:6px;margin-top:3px}
+.spec{background:var(--surface);border-radius:7px;padding:5px 8px;font-size:.76rem;color:var(--muted)}
+.offers{margin-top:8px;padding-top:12px;border-top:1px solid var(--border)}
+.offers h5{font-size:.8rem;color:var(--muted);margin-bottom:8px}
+.offer{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:7px 0;border-bottom:1px solid rgba(255,255,255,.05);font-size:.82rem}
+.offer:last-child{border-bottom:0}
+.offer a{color:var(--accent);text-decoration:none;font-weight:600;white-space:nowrap}
+.offer-price{font-weight:700;white-space:nowrap}
+.price-note{color:var(--muted);font-size:.72rem;margin-top:7px}
+@media(max-width:600px){.filters select{flex:1;min-width:135px}.offer{align-items:flex-start}}
+
 </style>
 </head>
 <body>
@@ -118,7 +138,15 @@ footer { border-top: 1px solid var(--border); padding: 32px 0; color: var(--mute
 
 <section class="results" id="results">
   <div class="container">
-    <div id="out" class="product-grid"></div>
+    <div class="result-meta" id="result-meta">Zoek op merk, model of artikelnummer om producten te vergelijken.</div>
+    <div class="filters" id="filters" hidden>
+      <select id="category-filter" aria-label="Filter op categorie"><option value="">Alle categorieën</option></select>
+      <select id="brand-filter" aria-label="Filter op merk"><option value="">Alle merken</option></select>
+      <select id="offer-filter" aria-label="Filter op aanbod"><option value="">Alle aanbiedingen</option><option value="yes">Met leveranciersaanbod</option><option value="priced">Met zichtbare prijs</option></select>
+      <select id="sort-filter" aria-label="Sorteer resultaten"><option value="relevance">Relevantie</option><option value="price">Laagste prijs eerst</option><option value="name">Naam A–Z</option></select>
+      <button type="button" id="clear-filters">Wis filters</button>
+    </div>
+    <div id="out" class="product-grid" aria-live="polite"></div>
   </div>
 </section>
 
@@ -130,44 +158,86 @@ footer { border-top: 1px solid var(--border); padding: 32px 0; color: var(--mute
 </footer>
 
 <script>
-const BASE = 'https://aircowinkel.vercel.app';
-async function loadCount() {
-  try {
-    const r = await fetch(BASE + '/api/catalog-count');
-    const d = await r.json();
-    document.getElementById('count').textContent = d.count;
-  } catch {}
+const API = '';
+let currentProducts = [];
+const $ = id => document.getElementById(id);
+const money = value => new Intl.NumberFormat('nl-NL',{style:'currency',currency:'EUR'}).format(Number(value));
+const el = (tag, cls, value) => { const node=document.createElement(tag); if(cls) node.className=cls; if(value!==undefined) node.textContent=value; return node; };
+async function loadCount(){
+  try { const r=await fetch('/api/catalog-count'); if(!r.ok) throw new Error(); const d=await r.json(); $('count').textContent=d.count ?? '—'; }
+  catch { $('count').textContent='—'; }
 }
-async function search() {
-  const q = document.getElementById('q').value.trim();
-  if (!q) return;
-  const out = document.getElementById('out');
-  out.innerHTML = '<div class="loading">Zoeken...</div>';
-  try {
-    const r = await fetch(BASE + '/api/search?q=' + encodeURIComponent(q));
-    const d = await r.json();
-    const products = d.products || [];
-    if (!products.length) {
-      out.innerHTML = '<div class="empty">Geen resultaten voor “' + q + '”.</div>';
-      return;
-    }
-    out.innerHTML = products.map(p => `
-      <div class="product-card">
-        <div class="model">${p.model_number || '—'}</div>
-        <h4>${p.name}</h4>
-        <div class="desc">${(p.short_description || '').slice(0, 130)}${(p.short_description||'').length > 130 ? '…' : ''}</div>
-      </div>
-    `).join('');
-  } catch {
-    out.innerHTML = '<div class="empty">Zoeken mislukt. Probeer opnieuw.</div>';
+function offersOf(p){ return Array.isArray(p.supplier_offers)?p.supplier_offers:[]; }
+function numericPrices(p){ return offersOf(p).map(o=>Number(o.price)).filter(n=>Number.isFinite(n)&&n>0); }
+function fillFilters(){
+  const categories=[...new Set(currentProducts.map(p=>p.category_name).filter(Boolean))].sort();
+  const brands=[...new Set(currentProducts.map(p=>p.brand_name).filter(Boolean))].sort();
+  for(const [id,values] of [['category-filter',categories],['brand-filter',brands]]){
+    const select=$(id); select.replaceChildren(select.options[0]);
+    values.forEach(v=>{const opt=document.createElement('option');opt.value=v;opt.textContent=v;select.append(opt);});
   }
-  document.getElementById('results').scrollIntoView({behavior:'smooth'});
+  $('filters').hidden=false;
 }
-function quick(term) {
-  document.getElementById('q').value = term;
-  search();
+function makeProductCard(p){
+  const card=el('article','product-card');
+  card.append(el('div','model',p.model_number||'Artikelnummer niet opgegeven'));
+  card.append(el('h4','',p.name||'Naamloos product'));
+  const meta=el('div','meta-line');
+  if(p.brand_name) meta.append(el('span','pill',p.brand_name));
+  if(p.category_name) meta.append(el('span','pill',p.category_name));
+  card.append(meta);
+  if(p.short_description) card.append(el('p','desc',p.short_description));
+  const specs=p.specifications&&typeof p.specifications==='object'?Object.entries(p.specifications).slice(0,5):[];
+  if(specs.length){
+    const specWrap=el('div','specs');
+    specs.forEach(([key,val])=>specWrap.append(el('span','spec',key.replaceAll('_',' ')+': '+(typeof val==='object'?JSON.stringify(val):String(val)))));
+    card.append(specWrap);
+  }
+  const offers=offersOf(p);
+  const section=el('div','offers');
+  section.append(el('h5','',offers.length+' leveranciersaanbod'+(offers.length===1?'':'en')));
+  if(!offers.length) section.append(el('p','desc','Nog geen leveranciersaanbod beschikbaar.'));
+  offers.forEach(o=>{
+    const row=el('div','offer');
+    const left=el('span','',o.supplier_name||o.suppliers?.name||'Leverancier');
+    const right=el('span','offer-price',o.price!==null&&o.price!==undefined&&Number(o.price)>0?money(o.price):'Prijs op aanvraag');
+    row.append(left,right);
+    if(o.product_url){const a=el('a','', 'Bekijk');a.href=o.product_url;a.target='_blank';a.rel='noopener noreferrer';row.append(a);}
+    section.append(row);
+  });
+  if(offers.length) section.append(el('p','price-note','Prijzen worden alleen getoond als de leverancier een prijs aanlevert. Controleer btw-basis en actuele beschikbaarheid bij de leverancier.'));
+  card.append(section);
+  return card;
 }
-document.getElementById('q').addEventListener('keydown', e => { if (e.key === 'Enter') search(); });
+function render(){
+  const category=$('category-filter').value, brand=$('brand-filter').value, offer=$('offer-filter').value, sort=$('sort-filter').value;
+  let list=currentProducts.filter(p=>(!category||p.category_name===category)&&(!brand||p.brand_name===brand));
+  if(offer==='yes') list=list.filter(p=>offersOf(p).length);
+  if(offer==='priced') list=list.filter(p=>numericPrices(p).length);
+  if(sort==='price') list.sort((a,b)=>(Math.min(...(numericPrices(a).length?numericPrices(a):[Infinity])))-(Math.min(...(numericPrices(b).length?numericPrices(b):[Infinity]))));
+  if(sort==='name') list.sort((a,b)=>(a.name||'').localeCompare(b.name||'','nl'));
+  const out=$('out');out.replaceChildren();
+  $('result-meta').textContent=list.length+' van '+currentProducts.length+' gevonden product(en)';
+  if(!list.length){out.append(el('div','empty','Geen producten gevonden met deze filters.'));return;}
+  list.forEach(p=>out.append(makeProductCard(p)));
+}
+async function search(){
+  const q=$('q').value.trim();if(!q)return;
+  $('out').replaceChildren(el('div','loading','Zoeken in de catalogus…'));
+  $('filters').hidden=true;$('result-meta').textContent='Resultaten ophalen…';
+  try{
+    const r=await fetch('/api/search?q='+encodeURIComponent(q));
+    if(!r.ok) throw new Error('HTTP '+r.status);
+    const d=await r.json();currentProducts=Array.isArray(d.products)?d.products:[];
+    if(!currentProducts.length){$('out').replaceChildren(el('div','empty','Geen resultaten gevonden.'));$('result-meta').textContent='0 resultaten';return;}
+    fillFilters();render();
+  }catch(err){$('out').replaceChildren(el('div','empty','Zoeken is tijdelijk niet beschikbaar. Probeer het opnieuw.'));$('result-meta').textContent='Verbinding mislukt';}
+  $('results').scrollIntoView({behavior:'smooth'});
+}
+function quick(term){$('q').value=term;search();}
+['category-filter','brand-filter','offer-filter','sort-filter'].forEach(id=>$(id).addEventListener('change',render));
+$('clear-filters').addEventListener('click',()=>{['category-filter','brand-filter','offer-filter','sort-filter'].forEach(id=>$(id).selectedIndex=0);render();});
+$('q').addEventListener('keydown',e=>{if(e.key==='Enter')search();});
 loadCount();
 </script>
 </body>
