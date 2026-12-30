@@ -198,7 +198,9 @@ function el(tag, attrs) {
 }
 let supplierDirectory = [];
 let activeSupplier = null;
-let activeSupplierCategory = null;\nlet activeSupplierSeries = null;\nlet activeSupplierProducts = [];
+let activeSupplierCategory = null;
+let activeSupplierSeries = null;
+let activeSupplierProducts = [];
 
 async function loadSupplierDirectory() {
   try {
@@ -212,7 +214,7 @@ async function loadSupplierDirectory() {
 }
 
 function normalizeSupplierText(value) {
-  return String(value || '').toLowerCase().normalize('NFD').replace(/[\\u0300-\\u036f]/g, '').replace(/[^a-z0-9]/g, '');
+  return String(value || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]/g, '');
 }
 function supplierNameMatches(name, query) {
   const a = normalizeSupplierText(name);
