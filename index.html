@@ -253,9 +253,9 @@ function mergeDuplicateProducts(products) {
   return [...grouped.values()];
 }
 function formatOfferPrice(offer) {
-  if (offer.price === null || offer.price === undefined || offer.price === '') return 'Prijs op aanvraag';
+  if (offer.price === null || offer.price === undefined || offer.price === '') return '—';
   const amount = Number(offer.price);
-  if (!Number.isFinite(amount)) return 'Prijs op aanvraag';
+  if (!Number.isFinite(amount)) return '—';
   return new Intl.NumberFormat('nl-NL', {style:'currency', currency:offer.currency || 'EUR'}).format(amount);
 }
 function renderProduct(p) {
@@ -284,7 +284,9 @@ function renderProduct(p) {
   }
   const actions = el('div', {class:'product-actions'});
   const knownPrices = (p.supplier_offers || []).map(o => Number(o.price)).filter(n => Number.isFinite(n) && n > 0);
-  actions.appendChild(el('div', {class:'price', text: knownPrices.length ? 'Vanaf ' + new Intl.NumberFormat('nl-NL', {style:'currency', currency:'EUR'}).format(Math.min(...knownPrices)) : 'Prijs op aanvraag'}));
+  if (knownPrices.length) {
+    actions.appendChild(el('div', {class:'price', text:'Vanaf ' + new Intl.NumberFormat('nl-NL', {style:'currency', currency:'EUR'}).format(Math.min(...knownPrices))}));
+  }
   const btn = el('button', {class:'btn btn-secondary', text:'Bekijk leveranciers'});
   btn.addEventListener('click', () => showDetail(p));
   actions.appendChild(btn);
