@@ -69,6 +69,8 @@ nav a:hover { color: var(--text); }
 .product-img img { width: 100%; height: 100%; object-fit: contain; }
 .product-info h3 { font-size: 1rem; font-weight: 600; margin-bottom: 2px; letter-spacing: -0.2px; }
 .product-info .meta { color: var(--accent); font-size: 0.82rem; font-weight: 500; margin-bottom: 6px; }
+.product-info .suppliers { color: var(--text-secondary); font-size: 0.82rem; margin: 0 0 6px; }
+.product-info .suppliers strong { color: var(--text); font-weight: 600; }
 .product-info .desc { color: var(--text-secondary); font-size: 0.85rem; line-height: 1.4; }
 .product-actions { text-align: right; min-width: 140px; }
 .product-actions .price { font-weight: 600; font-size: 0.95rem; margin-bottom: 8px; }
@@ -228,6 +230,18 @@ function renderProduct(p) {
   const meta = el('div', {class:'meta'});
   meta.textContent = [p.model_number, p.manufacturer_part_number].filter(Boolean).join(' · ') || '';
   info.appendChild(meta);
+  const supplierNames = [...new Set((p.supplier_offers || [])
+    .map(offer => offer.supplier_name || (offer.suppliers && offer.suppliers.name))
+    .filter(Boolean))];
+  const supplierLine = el('div', {class:'suppliers'});
+  if (supplierNames.length) {
+    const label = el('strong', {text: supplierNames.length === 1 ? 'Leverancier: ' : 'Leveranciers: '});
+    supplierLine.appendChild(label);
+    supplierLine.appendChild(document.createTextNode(supplierNames.join(' · ')));
+  } else {
+    supplierLine.textContent = 'Leverancier: nog niet bekend';
+  }
+  info.appendChild(supplierLine);
   if (p.short_description) {
     const desc = el('div', {class:'desc'});
     desc.textContent = p.short_description.slice(0, 150) + (p.short_description.length > 150 ? '…' : '');
