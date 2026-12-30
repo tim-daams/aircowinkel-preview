@@ -48,7 +48,7 @@ nav a:hover { color: var(--text); }
 .search-bar input { flex: 1; padding: 14px 16px; border: none; font-size: 1rem; outline: none; background: transparent; }
 .search-bar button { padding: 14px 20px; border-radius: 0; }
 .stats { margin-top: 12px; font-size: 0.85rem; color: var(--text-tertiary); }
-.supplier-suggestions{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}.supplier-suggestion{border:1px solid var(--border);background:var(--surface);color:var(--text);border-radius:20px;padding:8px 13px;font:500 .84rem Inter,sans-serif;cursor:pointer}.supplier-suggestion:hover{border-color:var(--accent);color:var(--accent);background:var(--accent-soft)}.supplier-panel{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:22px;margin:18px 0}.supplier-panel-head{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:18px}.supplier-panel-head h3{font-size:1.05rem;font-weight:600}.supplier-panel-head p{color:var(--text-secondary);font-size:.84rem;margin-top:3px}.supplier-category-group{margin-top:16px}.supplier-category-group h4{color:var(--text-secondary);font-size:.78rem;font-weight:600;text-transform:uppercase;letter-spacing:.45px;margin-bottom:9px}.supplier-category-list{display:flex;flex-wrap:wrap;gap:8px}.supplier-category-button{border:1px solid var(--border);background:var(--surface);color:var(--text);border-radius:6px;padding:9px 12px;font:500 .84rem Inter,sans-serif;cursor:pointer}.supplier-category-button:hover,.supplier-category-button.active{border-color:var(--accent);color:var(--accent);background:var(--accent-soft)}.supplier-category-button span{color:var(--text-tertiary);margin-left:5px;font-size:.78rem}@media(max-width:640px){.supplier-panel{padding:16px}.supplier-panel-head{align-items:flex-start}}
+.supplier-suggestions{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}.supplier-suggestion{border:1px solid var(--border);background:var(--surface);color:var(--text);border-radius:20px;padding:8px 13px;font:500 .84rem Inter,sans-serif;cursor:pointer}.supplier-suggestion:hover{border-color:var(--accent);color:var(--accent);background:var(--accent-soft)}.supplier-panel{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:22px;margin:18px 0}.supplier-panel-head{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:18px}.supplier-panel-head h3{font-size:1.05rem;font-weight:600}.supplier-panel-head p{color:var(--text-secondary);font-size:.84rem;margin-top:3px}.supplier-category-group{margin-top:16px}.supplier-category-group h4{color:var(--text-secondary);font-size:.78rem;font-weight:600;text-transform:uppercase;letter-spacing:.45px;margin-bottom:9px}.supplier-category-list{display:flex;flex-wrap:wrap;gap:8px}.supplier-category-button{border:1px solid var(--border);background:var(--surface);color:var(--text);border-radius:6px;padding:9px 12px;font:500 .84rem Inter,sans-serif;cursor:pointer}.supplier-category-button:hover,.supplier-category-button.active{border-color:var(--accent);color:var(--accent);background:var(--accent-soft)}.supplier-category-button span{color:var(--text-tertiary);margin-left:5px;font-size:.78rem}.supplier-series-nav{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0 0 14px;padding:14px;background:var(--surface-2);border:1px solid var(--border);border-radius:var(--radius)}.supplier-series-nav strong{font-size:.82rem;margin-right:4px}.supplier-series-nav button{border:1px solid var(--border-strong);background:var(--surface);color:var(--text);border-radius:20px;padding:7px 11px;font:500 .8rem Inter,sans-serif;cursor:pointer}.supplier-series-nav button.active,.supplier-series-nav button:hover{border-color:var(--accent);color:var(--accent);background:var(--accent-soft)}@media(max-width:640px){.supplier-panel{padding:16px}.supplier-panel-head{align-items:flex-start}}
 .stats strong { color: var(--text-secondary); font-weight: 500; }
 .section { padding: 48px 0; }
 .section-header { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 20px; }
@@ -198,7 +198,7 @@ function el(tag, attrs) {
 }
 let supplierDirectory = [];
 let activeSupplier = null;
-let activeSupplierCategory = null;
+let activeSupplierCategory = null;\nlet activeSupplierSeries = null;\nlet activeSupplierProducts = [];
 
 async function loadSupplierDirectory() {
   try {
@@ -336,18 +336,70 @@ async function loadSupplierProducts(categoryId) {
     const response = await fetch(API + '/api/supplier-search?' + params.toString());
     const data = await response.json();
     if (!response.ok) throw new Error(data.error || 'Supplier search failed');
-    const products = mergeDuplicateProducts(data.products || []);
+    activeSupplierProducts = mergeDuplicateProducts(data.products || []);
     results.replaceChildren();
-    document.getElementById('results-title').textContent = (data.total || products.length) + ' producten bij ' + activeSupplier.name;
-    if (!products.length) {
+    document.getElementById('results-title').textContent = (data.total || activeSupplierProducts.length) + ' producten bij ' + activeSupplier.name;
+    if (!activeSupplierProducts.length) {
       results.appendChild(el('div', {class:'empty', text:'Geen producten gevonden in deze selectie.'}));
       return;
     }
-    products.forEach(product => results.appendChild(renderProduct(product)));
+    renderSupplierSeriesNavigation(activeSupplierProducts);
+    renderSupplierProductRows(activeSupplierProducts);
   } catch {
     results.replaceChildren();
     results.appendChild(el('div', {class:'empty', text:'Leveranciersproducten laden is niet gelukt. Probeer opnieuw.'}));
   }
+}
+function getProductSeries(product) {
+  const model = String(product.model_number || product.manufacturer_part_number || product.name || '').toUpperCase().trim();
+  // Mitsubishi-style families such as MSZ-LN, WSH-AP and VSH-M.
+  const alphaSeries = model.match(/^([A-Z]{2,5}-[A-Z]{1,4})(?=\\d|[-\\s])/);
+  if (alphaSeries) return alphaSeries[1];
+  // Numeric family suffixes such as MXZ-2F33 are grouped under MXZ.
+  const numericSeries = model.match(/^([A-Z]{2,5})-\\d/);
+  if (numericSeries) return numericSeries[1];
+  return null;
+}
+function renderSupplierSeriesNavigation(products) {
+  const results = document.getElementById('results');
+  const groups = new Map();
+  products.forEach(product => {
+    const series = getProductSeries(product);
+    if (!series) return;
+    if (!groups.has(series)) groups.set(series, []);
+    groups.get(series).push(product);
+  });
+  if (groups.size < 2) return;
+  const nav = el('div', {class:'supplier-series-nav'});
+  nav.appendChild(el('strong', {text:'Productlijn:'}));
+  const all = el('button', {type:'button', class:!activeSupplierSeries ? 'active' : '', text:'Alle series (' + products.length + ')'});
+  all.addEventListener('click', () => {
+    activeSupplierSeries = null;
+    nav.querySelectorAll('button').forEach(button => button.classList.remove('active'));
+    all.classList.add('active');
+    renderSupplierProductRows(activeSupplierProducts);
+  });
+  nav.appendChild(all);
+  [...groups.entries()].sort((a,b) => a[0].localeCompare(b[0], 'nl')).forEach(([series, items]) => {
+    const button = el('button', {type:'button', class:activeSupplierSeries === series ? 'active' : '', text:series + ' (' + items.length + ')'});
+    button.addEventListener('click', () => {
+      activeSupplierSeries = series;
+      nav.querySelectorAll('button').forEach(item => item.classList.remove('active'));
+      button.classList.add('active');
+      renderSupplierProductRows(items);
+    });
+    nav.appendChild(button);
+  });
+  results.appendChild(nav);
+}
+function renderSupplierProductRows(products) {
+  const results = document.getElementById('results');
+  results.querySelectorAll('.product, .empty').forEach(node => node.remove());
+  if (!products.length) {
+    results.appendChild(el('div', {class:'empty', text:'Geen producten gevonden in deze productlijn.'}));
+    return;
+  }
+  products.forEach(product => results.appendChild(renderProduct(product)));
 }
 async function loadCount() {
   try {
