@@ -2,7 +2,7 @@
 // The products table is protected by RLS; the public role can only count rows
 // that are visible in the published catalog.
 const SUPABASE_URL = 'https://nqfxqkjumlxgjtaynuho.supabase.co';
-const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXAiLCJyZWYiOiJucWZ4cWtqdW1seGdqdGF5bnVobyIsInJvbGUiOiJhbm9uIiwiaWF0IjoxNzk4NjA2NzUxLCJleHAiOjIxMTQxODI3NTF9.yTlIqsW5bsnfE9Yqu38Xb0PcEOMBnRGJa4I7_MbpFF8';
+const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im5xZnhxa2p1bWx4Z2p0YXludWhvIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTg2MDY3NTEsImV4cCI6MjExNDE4Mjc1MX0.yTlIqsW5bsnfE9Yqu38Xb0PcEOMBnRGJa4I7_MbpFF8';
 
 module.exports = async (_req, res) => {
   try {
