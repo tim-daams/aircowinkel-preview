@@ -275,7 +275,7 @@ function renderProduct(p) {
   meta.textContent = [p.model_number, p.manufacturer_part_number].filter(Boolean).join(' · ') || '';
   info.appendChild(meta);
   const supplierNames = [...new Set((p.supplier_offers || []).map(getSupplierName).filter(name => name !== 'Onbekende leverancier'))];
-  const supplierCount = el('div', {class:'supplier-count', text: supplierNames.length === 1 ? '1 leverancier beschikbaar' : supplierNames.length + ' leveranciers beschikbaar'});
+  const supplierCount = el('div', {class:'supplier-count', text: supplierNames.length === 1 ? supplierNames[0] : supplierNames.length + ' leveranciers beschikbaar'});
   info.appendChild(supplierCount);
   if (p.short_description) {
     const desc = el('div', {class:'desc'});
