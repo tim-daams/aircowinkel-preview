@@ -353,10 +353,10 @@ async function loadSupplierProducts(categoryId) {
 function getProductSeries(product) {
   const model = String(product.model_number || product.manufacturer_part_number || product.name || '').toUpperCase().trim();
   // Mitsubishi-style families such as MSZ-LN, WSH-AP and VSH-M.
-  const alphaSeries = model.match(/^([A-Z]{2,5}-[A-Z]{1,4})(?=\\d|[-\\s])/);
+  const alphaSeries = model.match(/^([A-Z]{2,5}-[A-Z]{1,4})(?=\d|[-\s])/);
   if (alphaSeries) return alphaSeries[1];
   // Numeric family suffixes such as MXZ-2F33 are grouped under MXZ.
-  const numericSeries = model.match(/^([A-Z]{2,5})-\\d/);
+  const numericSeries = model.match(/^([A-Z]{2,5})-\d/);
   if (numericSeries) return numericSeries[1];
   return null;
 }
