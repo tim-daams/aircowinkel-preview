@@ -71,6 +71,17 @@ nav a:hover { color: var(--text); }
 .product-info .meta { color: var(--accent); font-size: 0.82rem; font-weight: 500; margin-bottom: 6px; }
 .product-info .suppliers { color: var(--text-secondary); font-size: 0.82rem; margin: 0 0 6px; }
 .product-info .suppliers strong { color: var(--text); font-weight: 600; }
+.product-info .supplier-count { display: inline-flex; align-items: center; padding: 3px 8px; border-radius: 20px; background: var(--accent-soft); color: var(--accent); font-size: 0.76rem; font-weight: 600; margin-bottom: 7px; }
+.detail h2 { font-size: 1rem; margin: 24px 0 10px; }
+.offer-list { width: 100%; border-collapse: collapse; margin: 10px 0 4px; font-size: 0.88rem; }
+.offer-list th, .offer-list td { padding: 12px 10px; text-align: left; border-bottom: 1px solid var(--border); vertical-align: middle; }
+.offer-list th { color: var(--text-secondary); font-size: 0.76rem; font-weight: 600; text-transform: uppercase; letter-spacing: .3px; }
+.offer-list td:first-child { font-weight: 600; }
+.offer-list .offer-price { white-space: nowrap; font-weight: 600; }
+.offer-list .offer-link { white-space: nowrap; }
+.offer-list .offer-link a { color: var(--accent); font-weight: 600; text-decoration: none; }
+.offer-list .offer-link a:hover { text-decoration: underline; }
+@media (max-width: 640px) { .offer-list { font-size: .8rem; } .offer-list th, .offer-list td { padding: 9px 5px; } .offer-list .offer-link { white-space: normal; } }
 .product-info .desc { color: var(--text-secondary); font-size: 0.85rem; line-height: 1.4; }
 .product-actions { text-align: right; min-width: 140px; }
 .product-actions .price { font-weight: 600; font-size: 0.95rem; margin-bottom: 8px; }
@@ -200,19 +211,52 @@ async function search(q) {
   try {
     const r = await fetch(API + '/api/search?q=' + encodeURIComponent(q));
     const d = await r.json();
-    const products = d.products || [];
+    const products = mergeDuplicateProducts(d.products || []);
     results.replaceChildren();
     if (!products.length) {
       results.appendChild(el('div', {class:'empty', text:'Geen resultaten voor “' + q + '”.'}));
       return;
     }
-    title.textContent = products.length + ' resultaten';
+    title.textContent = products.length + (products.length === 1 ? ' uniek product' : ' unieke producten');
     products.forEach(p => results.appendChild(renderProduct(p)));
   } catch {
     results.replaceChildren();
     results.appendChild(el('div', {class:'empty', text:'Zoeken mislukt. Probeer opnieuw.'}));
   }
   document.getElementById('resultaten').scrollIntoView({behavior:'smooth'});
+}
+function getSupplierName(offer) {
+  return offer.supplier_name || (offer.suppliers && offer.suppliers.name) || 'Onbekende leverancier';
+}
+function mergeDuplicateProducts(products) {
+  const grouped = new Map();
+  products.forEach(p => {
+    const brand = String(p.brand_name || (p.brands && p.brands.name) || '').trim().toLowerCase();
+    const model = String(p.model_number || p.manufacturer_part_number || p.slug || p.id || p.name || '').trim().toLowerCase();
+    const key = brand + '|' + model;
+    if (!grouped.has(key)) {
+      grouped.set(key, {...p, supplier_offers: [...(p.supplier_offers || [])]});
+      return;
+    }
+    const existing = grouped.get(key);
+    const offers = [...(existing.supplier_offers || []), ...(p.supplier_offers || [])];
+    const uniqueOffers = new Map();
+    offers.forEach(offer => {
+      const offerKey = getSupplierName(offer).toLowerCase() + '|' + String(offer.product_url || '');
+      if (!uniqueOffers.has(offerKey)) uniqueOffers.set(offerKey, offer);
+    });
+    existing.supplier_offers = [...uniqueOffers.values()];
+    if (!existing.image_url && p.image_url) existing.image_url = p.image_url;
+    if (!existing.short_description && p.short_description) existing.short_description = p.short_description;
+    if (!existing.description && p.description) existing.description = p.description;
+  });
+  return [...grouped.values()];
+}
+function formatOfferPrice(offer) {
+  if (offer.price === null || offer.price === undefined || offer.price === '') return 'Prijs op aanvraag';
+  const amount = Number(offer.price);
+  if (!Number.isFinite(amount)) return 'Prijs op aanvraag';
+  return new Intl.NumberFormat('nl-NL', {style:'currency', currency:offer.currency || 'EUR'}).format(amount);
 }
 function renderProduct(p) {
   const hasImage = p.image_url && typeof p.image_url === 'string' && p.image_url.startsWith('http');
@@ -230,26 +274,18 @@ function renderProduct(p) {
   const meta = el('div', {class:'meta'});
   meta.textContent = [p.model_number, p.manufacturer_part_number].filter(Boolean).join(' · ') || '';
   info.appendChild(meta);
-  const supplierNames = [...new Set((p.supplier_offers || [])
-    .map(offer => offer.supplier_name || (offer.suppliers && offer.suppliers.name))
-    .filter(Boolean))];
-  const supplierLine = el('div', {class:'suppliers'});
-  if (supplierNames.length) {
-    const label = el('strong', {text: supplierNames.length === 1 ? 'Leverancier: ' : 'Leveranciers: '});
-    supplierLine.appendChild(label);
-    supplierLine.appendChild(document.createTextNode(supplierNames.join(' · ')));
-  } else {
-    supplierLine.textContent = 'Leverancier: nog niet bekend';
-  }
-  info.appendChild(supplierLine);
+  const supplierNames = [...new Set((p.supplier_offers || []).map(getSupplierName).filter(name => name !== 'Onbekende leverancier'))];
+  const supplierCount = el('div', {class:'supplier-count', text: supplierNames.length === 1 ? '1 leverancier beschikbaar' : supplierNames.length + ' leveranciers beschikbaar'});
+  info.appendChild(supplierCount);
   if (p.short_description) {
     const desc = el('div', {class:'desc'});
     desc.textContent = p.short_description.slice(0, 150) + (p.short_description.length > 150 ? '…' : '');
     info.appendChild(desc);
   }
   const actions = el('div', {class:'product-actions'});
-  actions.appendChild(el('div', {class:'price', text:'Prijs op aanvraag'}));
-  const btn = el('button', {class:'btn btn-secondary', text:'Details'});
+  const knownPrices = (p.supplier_offers || []).map(o => Number(o.price)).filter(n => Number.isFinite(n) && n > 0);
+  actions.appendChild(el('div', {class:'price', text: knownPrices.length ? 'Vanaf ' + new Intl.NumberFormat('nl-NL', {style:'currency', currency:'EUR'}).format(Math.min(...knownPrices)) : 'Prijs op aanvraag'}));
+  const btn = el('button', {class:'btn btn-secondary', text:'Bekijk leveranciers'});
   btn.addEventListener('click', () => showDetail(p));
   actions.appendChild(btn);
   row.appendChild(info);
@@ -264,9 +300,44 @@ function showDetail(p) {
   detail.appendChild(el('div', {class:'model', text: p.model_number || ''}));
   if (p.short_description) detail.appendChild(el('p', {text: p.short_description}));
   if (p.description) detail.appendChild(el('p', {text: p.description}));
-  if (p.source_url) {
-    const a = el('a', {class:'btn', href: p.source_url, target:'_blank', rel:'noopener', text:'Bekijk bij leverancier'});
-    detail.appendChild(a);
+  const offers = [...(p.supplier_offers || [])].sort((a,b) => {
+    const ap = Number(a.price), bp = Number(b.price);
+    const av = Number.isFinite(ap) && ap > 0, bv = Number.isFinite(bp) && bp > 0;
+    if (av && bv) return ap - bp;
+    return av ? -1 : bv ? 1 : getSupplierName(a).localeCompare(getSupplierName(b), 'nl');
+  });
+  detail.appendChild(el('h2', {text: 'Leveranciers en aanbiedingen (' + offers.length + ')'}));
+  if (offers.length) {
+    const table = el('table', {class:'offer-list'});
+    const thead = el('thead');
+    const header = el('tr');
+    ['Leverancier', 'Prijs', 'Beschikbaarheid', ''].forEach(label => header.appendChild(el('th', {text:label})));
+    thead.appendChild(header);
+    table.appendChild(thead);
+    const tbody = el('tbody');
+    offers.forEach(offer => {
+      const tr = el('tr');
+      tr.appendChild(el('td', {text:getSupplierName(offer)}));
+      tr.appendChild(el('td', {class:'offer-price', text:formatOfferPrice(offer)}));
+      tr.appendChild(el('td', {text:offer.availability_text || 'Niet opgegeven'}));
+      const linkCell = el('td', {class:'offer-link'});
+      const url = offer.product_url || offer.source_url;
+      if (url && /^https?:\/\//i.test(url)) {
+        const link = el('a', {href:url, target:'_blank', rel:'noopener noreferrer', text:'Bekijk artikel'});
+        linkCell.appendChild(link);
+      } else {
+        linkCell.textContent = '—';
+      }
+      tr.appendChild(linkCell);
+      tbody.appendChild(tr);
+    });
+    table.appendChild(tbody);
+    detail.appendChild(table);
+  } else {
+    detail.appendChild(el('p', {text:'Er zijn nog geen leveranciersaanbiedingen aan dit product gekoppeld.'}));
+    if (p.source_url && /^https?:\/\//i.test(p.source_url)) {
+      detail.appendChild(el('a', {class:'btn', href:p.source_url, target:'_blank', rel:'noopener noreferrer', text:'Bekijk bij leverancier'}));
+    }
   }
   detail.scrollIntoView({behavior:'smooth'});
 }
