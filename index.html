@@ -515,8 +515,18 @@ function renderProduct(p) {
 }
 function showDetail(p) {
   const detail = document.getElementById('detail');
+  const results = document.getElementById('results');
   detail.style.display = 'block';
+  results.style.display = 'none';
   detail.replaceChildren();
+  const back = el('button', {class:'btn btn-secondary', type:'button', text:'← Terug naar resultaten'});
+  back.style.marginBottom = '20px';
+  back.addEventListener('click', () => {
+    detail.style.display = 'none';
+    results.style.display = '';
+    results.scrollIntoView({behavior:'smooth', block:'start'});
+  });
+  detail.appendChild(back);
   detail.appendChild(el('h1', {text: p.name || 'Product'}));
   detail.appendChild(el('div', {class:'model', text: p.model_number || ''}));
   if (p.short_description) detail.appendChild(el('p', {text: p.short_description}));
