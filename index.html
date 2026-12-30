@@ -48,6 +48,7 @@ nav a:hover { color: var(--text); }
 .search-bar input { flex: 1; padding: 14px 16px; border: none; font-size: 1rem; outline: none; background: transparent; }
 .search-bar button { padding: 14px 20px; border-radius: 0; }
 .stats { margin-top: 12px; font-size: 0.85rem; color: var(--text-tertiary); }
+.supplier-suggestions{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}.supplier-suggestion{border:1px solid var(--border);background:var(--surface);color:var(--text);border-radius:20px;padding:8px 13px;font:500 .84rem Inter,sans-serif;cursor:pointer}.supplier-suggestion:hover{border-color:var(--accent);color:var(--accent);background:var(--accent-soft)}.supplier-panel{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:22px;margin:18px 0}.supplier-panel-head{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:18px}.supplier-panel-head h3{font-size:1.05rem;font-weight:600}.supplier-panel-head p{color:var(--text-secondary);font-size:.84rem;margin-top:3px}.supplier-category-group{margin-top:16px}.supplier-category-group h4{color:var(--text-secondary);font-size:.78rem;font-weight:600;text-transform:uppercase;letter-spacing:.45px;margin-bottom:9px}.supplier-category-list{display:flex;flex-wrap:wrap;gap:8px}.supplier-category-button{border:1px solid var(--border);background:var(--surface);color:var(--text);border-radius:6px;padding:9px 12px;font:500 .84rem Inter,sans-serif;cursor:pointer}.supplier-category-button:hover,.supplier-category-button.active{border-color:var(--accent);color:var(--accent);background:var(--accent-soft)}.supplier-category-button span{color:var(--text-tertiary);margin-left:5px;font-size:.78rem}@media(max-width:640px){.supplier-panel{padding:16px}.supplier-panel-head{align-items:flex-start}}
 .stats strong { color: var(--text-secondary); font-weight: 500; }
 .section { padding: 48px 0; }
 .section-header { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 20px; }
@@ -126,10 +127,11 @@ nav a:hover { color: var(--text); }
     <h1>Ventilatie, airco en klimaattechniek</h1>
     <p>Vergelijk producten en leveranciers voor ventilatie, luchtbehandeling en klimaattechniek. Vind technische specificaties en aanbiedingen op één plek.</p>
     <div class="search-bar">
-      <input id="q" type="text" placeholder="Bijv. MSZ-AY25, Mitsubishi Electric, filter..." autofocus>
+      <input id="q" type="text" placeholder="Zoek product, merk, model, artikelnummer of leverancier..." autofocus>
       <button class="btn" id="search-btn">Zoeken</button>
     </div>
-    <div class="stats">Zoek tussen <strong id="count">811</strong> producten</div>
+    <div class="stats">Zoek op product, merk, model, artikelnummer of leverancier · <strong id="count">811</strong> producten</div>
+    <div id="supplier-suggestions" class="supplier-suggestions" hidden></div>
   </div>
 </section>
 <section class="section" id="categorieen">
@@ -160,6 +162,7 @@ nav a:hover { color: var(--text); }
 <section class="section" id="resultaten" style="padding-top:0">
   <div class="container">
     <div class="results-header"><h2 id="results-title">Zoekresultaten</h2></div>
+    <div id="supplier-panel" class="supplier-panel" hidden></div>
     <div id="results" class="product-list"></div>
     <div id="detail" class="detail" style="display:none"></div>
   </div>
@@ -193,6 +196,139 @@ function el(tag, attrs) {
   });
   return e;
 }
+let supplierDirectory = [];
+let activeSupplier = null;
+let activeSupplierCategory = null;
+
+async function loadSupplierDirectory() {
+  try {
+    const response = await fetch(API + '/api/supplier-search?mode=directory');
+    if (!response.ok) throw new Error('Supplier directory unavailable');
+    const data = await response.json();
+    supplierDirectory = Array.isArray(data) ? data : [];
+  } catch {
+    supplierDirectory = [];
+  }
+}
+
+function renderSupplierSuggestions(value) {
+  const wrap = document.getElementById('supplier-suggestions');
+  wrap.replaceChildren();
+  const term = String(value || '').trim().toLowerCase();
+  if (activeSupplier || term.length < 2) { wrap.hidden = true; return; }
+  const matches = supplierDirectory.filter(s => s.name.toLowerCase().includes(term)).slice(0, 6);
+  if (!matches.length) { wrap.hidden = true; return; }
+  matches.forEach(supplier => {
+    const button = el('button', {class:'supplier-suggestion', type:'button'});
+    button.textContent = supplier.name + ' · ' + supplier.product_count + ' producten';
+    button.addEventListener('click', () => selectSupplier(supplier));
+    wrap.appendChild(button);
+  });
+  wrap.hidden = false;
+}
+
+function selectSupplier(supplier) {
+  activeSupplier = supplier;
+  activeSupplierCategory = null;
+  const input = document.getElementById('q');
+  input.value = '';
+  input.placeholder = 'Zoek binnen ' + supplier.name + ' op product of model...';
+  document.getElementById('supplier-suggestions').hidden = true;
+  document.getElementById('detail').style.display = 'none';
+  document.getElementById('results').replaceChildren();
+  document.getElementById('results-title').textContent = 'Kies een productcategorie';
+  renderSupplierPanel();
+  document.getElementById('resultaten').scrollIntoView({behavior:'smooth'});
+}
+
+function renderSupplierPanel() {
+  const panel = document.getElementById('supplier-panel');
+  panel.replaceChildren();
+  panel.hidden = !activeSupplier;
+  if (!activeSupplier) return;
+  const head = el('div', {class:'supplier-panel-head'});
+  const intro = el('div');
+  intro.appendChild(el('h3', {text:activeSupplier.name}));
+  intro.appendChild(el('p', {text:activeSupplier.product_count + ' producten beschikbaar bij deze leverancier'}));
+  head.appendChild(intro);
+  const reset = el('button', {class:'btn btn-secondary', type:'button', text:'← Alle leveranciers'});
+  reset.addEventListener('click', clearSupplierMode);
+  head.appendChild(reset);
+  panel.appendChild(head);
+  const allList = el('div', {class:'supplier-category-list'});
+  const allButton = el('button', {class:'supplier-category-button' + (activeSupplierCategory ? '' : ' active'), type:'button'});
+  allButton.textContent = 'Alle producten (' + activeSupplier.product_count + ')';
+  allButton.addEventListener('click', () => loadSupplierProducts(null));
+  allList.appendChild(allButton);
+  panel.appendChild(allList);
+  const groups = new Map();
+  (activeSupplier.categories || []).forEach(category => {
+    const groupName = category.parent_name || 'Hoofdcategorieën';
+    if (!groups.has(groupName)) groups.set(groupName, []);
+    groups.get(groupName).push(category);
+  });
+  groups.forEach((categories, groupName) => {
+    const group = el('div', {class:'supplier-category-group'});
+    group.appendChild(el('h4', {text:groupName}));
+    const list = el('div', {class:'supplier-category-list'});
+    categories.forEach(category => {
+      const button = el('button', {
+        class:'supplier-category-button' + (activeSupplierCategory === category.id ? ' active' : ''),
+        type:'button'
+      });
+      button.appendChild(document.createTextNode(category.name + ' '));
+      button.appendChild(el('span', {text:'(' + category.product_count + ')'}));
+      button.addEventListener('click', () => loadSupplierProducts(category.id));
+      list.appendChild(button);
+    });
+    group.appendChild(list);
+    panel.appendChild(group);
+  });
+}
+
+function clearSupplierMode() {
+  activeSupplier = null;
+  activeSupplierCategory = null;
+  const input = document.getElementById('q');
+  input.value = '';
+  input.placeholder = 'Zoek product, merk, model, artikelnummer of leverancier...';
+  document.getElementById('supplier-panel').hidden = true;
+  document.getElementById('supplier-suggestions').hidden = true;
+  document.getElementById('results').replaceChildren();
+  document.getElementById('detail').style.display = 'none';
+  document.getElementById('results-title').textContent = 'Zoekresultaten';
+}
+
+async function loadSupplierProducts(categoryId) {
+  if (!activeSupplier) return;
+  activeSupplierCategory = categoryId || null;
+  renderSupplierPanel();
+  const results = document.getElementById('results');
+  const detail = document.getElementById('detail');
+  detail.style.display = 'none';
+  results.replaceChildren();
+  results.appendChild(el('div', {class:'loading', text:'Producten laden...'}));
+  const params = new URLSearchParams({mode:'products', supplier:activeSupplier.slug, limit:'100'});
+  if (activeSupplierCategory) params.set('category', activeSupplierCategory);
+  const query = document.getElementById('q').value.trim();
+  if (query) params.set('q', query);
+  try {
+    const response = await fetch(API + '/api/supplier-search?' + params.toString());
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || 'Supplier search failed');
+    const products = mergeDuplicateProducts(data.products || []);
+    results.replaceChildren();
+    document.getElementById('results-title').textContent = (data.total || products.length) + ' producten bij ' + activeSupplier.name;
+    if (!products.length) {
+      results.appendChild(el('div', {class:'empty', text:'Geen producten gevonden in deze selectie.'}));
+      return;
+    }
+    products.forEach(product => results.appendChild(renderProduct(product)));
+  } catch {
+    results.replaceChildren();
+    results.appendChild(el('div', {class:'empty', text:'Leveranciersproducten laden is niet gelukt. Probeer opnieuw.'}));
+  }
+}
 async function loadCount() {
   try {
     const r = await fetch(API + '/api/catalog-count');
@@ -200,7 +336,16 @@ async function loadCount() {
     document.getElementById('count').textContent = d.count;
   } catch {}
 }
-async function search(q) {
+async function search(q, options = {}) {
+  if (options.global) {
+    activeSupplier = null;
+    activeSupplierCategory = null;
+    document.getElementById('supplier-panel').hidden = true;
+    document.getElementById('q').placeholder = 'Zoek product, merk, model, artikelnummer of leverancier...';
+  } else if (activeSupplier) {
+    return loadSupplierProducts(activeSupplierCategory);
+  }
+  document.getElementById('supplier-suggestions').hidden = true;
   const results = document.getElementById('results');
   const detail = document.getElementById('detail');
   const title = document.getElementById('results-title');
@@ -343,24 +488,29 @@ function showDetail(p) {
   }
   detail.scrollIntoView({behavior:'smooth'});
 }
-document.getElementById('search-btn').addEventListener('click', () => {
+function runSearch() {
   const q = document.getElementById('q').value.trim();
-  if (q) search(q);
-});
-document.getElementById('q').addEventListener('keydown', e => {
-  if (e.key === 'Enter') {
-    const q = document.getElementById('q').value.trim();
-    if (q) search(q);
+  if (!q) return;
+  if (!activeSupplier) {
+    const exactSupplier = supplierDirectory.find(s => s.name.toLowerCase() === q.toLowerCase() || s.slug.toLowerCase() === q.toLowerCase());
+    if (exactSupplier) { selectSupplier(exactSupplier); return; }
   }
+  search(q);
+}
+document.getElementById('search-btn').addEventListener('click', runSearch);
+document.getElementById('q').addEventListener('input', e => renderSupplierSuggestions(e.target.value));
+document.getElementById('q').addEventListener('keydown', e => {
+  if (e.key === 'Enter') runSearch();
 });
 document.querySelectorAll('[data-q]').forEach(a => {
   a.addEventListener('click', e => {
     e.preventDefault();
     const q = a.getAttribute('data-q');
     document.getElementById('q').value = q;
-    search(q);
+    search(q, {global:true});
   });
 });
+loadSupplierDirectory();
 loadCount();
 </script>
 </body>
