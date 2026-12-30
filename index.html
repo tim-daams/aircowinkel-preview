@@ -519,6 +519,7 @@ function showDetail(p) {
   detail.style.display = 'block';
   results.style.display = 'none';
   detail.replaceChildren();
+
   const back = el('button', {class:'btn btn-secondary', type:'button', text:'← Terug naar resultaten'});
   back.style.marginBottom = '20px';
   back.addEventListener('click', () => {
@@ -527,17 +528,84 @@ function showDetail(p) {
     results.scrollIntoView({behavior:'smooth', block:'start'});
   });
   detail.appendChild(back);
-  detail.appendChild(el('h1', {text: p.name || 'Product'}));
-  detail.appendChild(el('div', {class:'model', text: p.model_number || ''}));
-  if (p.short_description) detail.appendChild(el('p', {text: p.short_description}));
-  if (p.description) detail.appendChild(el('p', {text: p.description}));
+
+  const heading = el('div', {class:'detail-heading'});
+  if (p.image_url && /^https?:\/\//i.test(p.image_url)) {
+    const image = el('img', {src:p.image_url, alt:p.name || 'Productafbeelding'});
+    image.style.cssText = 'width:100%;max-width:220px;max-height:190px;object-fit:contain;float:right;margin:0 0 18px 24px;background:#f4f4f1;border-radius:8px;padding:10px';
+    heading.appendChild(image);
+  }
+  if (p.brand_name) heading.appendChild(el('div', {class:'meta', text:p.brand_name}));
+  heading.appendChild(el('h1', {text:p.name || 'Product'}));
+  const modelText = [p.model_number, p.manufacturer_part_number].filter(Boolean).join(' · ');
+  if (modelText) heading.appendChild(el('div', {class:'model', text:modelText}));
+  if (p.category_name || p.product_type) {
+    heading.appendChild(el('p', {text:[p.category_name, p.product_type].filter(Boolean).join(' · ')}));
+  }
+  detail.appendChild(heading);
+
+  if (p.short_description) {
+    detail.appendChild(el('h2', {text:'Productomschrijving'}));
+    detail.appendChild(el('p', {text:p.short_description}));
+  }
+  if (p.description && p.description !== p.short_description) {
+    const description = el('p', {text:p.description});
+    description.style.whiteSpace = 'pre-line';
+    detail.appendChild(description);
+  }
+
+  const specEntries = [];
+  const specs = p.specifications;
+  if (specs && typeof specs === 'object') {
+    if (Array.isArray(specs)) {
+      specs.forEach(item => {
+        if (item && typeof item === 'object') {
+          const key = item.label || item.name || item.key || item.title;
+          const value = item.value ?? item.val ?? item.content;
+          if (key && value !== undefined && value !== null && value !== '') specEntries.push([String(key), typeof value === 'object' ? JSON.stringify(value) : String(value)]);
+        }
+      });
+    } else {
+      Object.entries(specs).forEach(([key, value]) => {
+        if (value !== null && value !== undefined && value !== '') {
+          const formatted = typeof value === 'object' ? JSON.stringify(value) : String(value);
+          specEntries.push([key.replace(/[_-]/g, ' ').replace(/\b\w/g, c => c.toUpperCase()), formatted]);
+        }
+      });
+    }
+  }
+  const metadata = [
+    ['Merk', p.brand_name],
+    ['Model', p.model_number],
+    ['Artikelnummer', p.manufacturer_part_number],
+    ['GTIN / EAN', p.gtin],
+    ['Categorie', p.category_name],
+    ['Producttype', p.product_type]
+  ];
+  metadata.forEach(([key, value]) => {
+    if (value && !specEntries.some(([existing]) => existing.toLowerCase() === key.toLowerCase())) specEntries.unshift([key, String(value)]);
+  });
+  if (specEntries.length) {
+    detail.appendChild(el('h2', {text:'Specificaties'}));
+    const table = el('table', {class:'offer-list'});
+    const tbody = el('tbody');
+    specEntries.forEach(([key, value]) => {
+      const row = el('tr');
+      row.appendChild(el('th', {text:key}));
+      row.appendChild(el('td', {text:value}));
+      tbody.appendChild(row);
+    });
+    table.appendChild(tbody);
+    detail.appendChild(table);
+  }
+
   const offers = [...(p.supplier_offers || [])].sort((a,b) => {
     const ap = Number(a.price), bp = Number(b.price);
     const av = Number.isFinite(ap) && ap > 0, bv = Number.isFinite(bp) && bp > 0;
     if (av && bv) return ap - bp;
     return av ? -1 : bv ? 1 : getSupplierName(a).localeCompare(getSupplierName(b), 'nl');
   });
-  detail.appendChild(el('h2', {text: 'Leveranciers en aanbiedingen (' + offers.length + ')'}));
+  detail.appendChild(el('h2', {text:'Leveranciers en aanbiedingen (' + offers.length + ')'}));
   if (offers.length) {
     const table = el('table', {class:'offer-list'});
     const thead = el('thead');
@@ -547,30 +615,26 @@ function showDetail(p) {
     table.appendChild(thead);
     const tbody = el('tbody');
     offers.forEach(offer => {
-      const tr = el('tr');
-      tr.appendChild(el('td', {text:getSupplierName(offer)}));
-      tr.appendChild(el('td', {class:'offer-price', text:formatOfferPrice(offer)}));
-      tr.appendChild(el('td', {text:offer.availability_text || 'Niet opgegeven'}));
+      const row = el('tr');
+      row.appendChild(el('td', {text:getSupplierName(offer)}));
+      row.appendChild(el('td', {class:'offer-price', text:formatOfferPrice(offer)}));
+      row.appendChild(el('td', {text:offer.availability_text || offer.stock_status || 'Niet opgegeven'}));
       const linkCell = el('td', {class:'offer-link'});
       const url = offer.product_url || offer.source_url;
       if (url && /^https?:\/\//i.test(url)) {
-        const link = el('a', {href:url, target:'_blank', rel:'noopener noreferrer', text:'Bekijk artikel'});
-        linkCell.appendChild(link);
+        linkCell.appendChild(el('a', {href:url, target:'_blank', rel:'noopener noreferrer', text:'Bekijk artikel'}));
       } else {
         linkCell.textContent = '—';
       }
-      tr.appendChild(linkCell);
-      tbody.appendChild(tr);
+      row.appendChild(linkCell);
+      tbody.appendChild(row);
     });
     table.appendChild(tbody);
     detail.appendChild(table);
   } else {
     detail.appendChild(el('p', {text:'Er zijn nog geen leveranciersaanbiedingen aan dit product gekoppeld.'}));
-    if (p.source_url && /^https?:\/\//i.test(p.source_url)) {
-      detail.appendChild(el('a', {class:'btn', href:p.source_url, target:'_blank', rel:'noopener noreferrer', text:'Bekijk bij leverancier'}));
-    }
   }
-  detail.scrollIntoView({behavior:'smooth'});
+  detail.scrollIntoView({behavior:'smooth', block:'start'});
 }
 function runSearch() {
   const q = document.getElementById('q').value.trim();
